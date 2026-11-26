@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#15121c">
+<title>MTCHAT</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f6f3f8;--pan:#fff;--rail:#ebe5f0;--ink:#1b1626;--mut:#6f6580;--line:#ddd5e6;--acc:#d6336c;--accink:#fff;--bub:#efe9f5;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#15121c;--pan:#1e1a29;--rail:#0f0d15;--ink:#f1edf6;--mut:#a095b3;--line:#2e2840;--acc:#ff5c8a;--accink:#15121c;--bub:#292338;color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#app{height:100%}
+button{font:inherit;font-weight:600;border:0;border-radius:10px;padding:11px 14px;background:var(--acc);color:var(--accink);cursor:pointer}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+input{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:11px 12px}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+label{display:block;font-size:14px;color:var(--mut);margin:12px 0 4px}
+.logo{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:700;font-size:54px;line-height:1;margin:0;letter-spacing:1px}
+.sub{color:var(--mut);margin:6px 0 18px}
+.lg{max-width:380px;margin:0 auto;padding:max(12vh,24px) 20px 20px}
+.tabs{display:flex;gap:8px;margin-bottom:6px}.tabs button{flex:1;background:transparent;color:var(--mut);border:1px solid var(--line)}.tabs button.on{background:var(--acc);color:var(--accink);border-color:var(--acc)}
+.err{color:var(--acc);min-height:22px;margin:8px 0}
+#go{width:100%}
+.shell{height:100%;display:grid;grid-template-columns:72px 230px 1fr;overflow:hidden}
+aside{display:contents}
+.rail{background:var(--rail);padding:10px 0;display:flex;flex-direction:column;align-items:center;gap:10px;overflow-y:auto}
+.sv{width:48px;height:48px;border-radius:16px;padding:0;font-size:18px;background:var(--pan);color:var(--ink);border:2px solid transparent}
+.sv.on{border-color:var(--acc);border-radius:12px}
+.sv.add{background:transparent;border:2px dashed var(--line);color:var(--mut)}
+.chs{background:var(--pan);border-right:1px solid var(--line);display:flex;flex-direction:column;min-width:0}
+.chs h2{margin:0;padding:16px 14px;font-size:17px;border-bottom:1px solid var(--line);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chl{flex:1;overflow-y:auto;padding:8px}
+.ch{display:block;width:100%;text-align:left;background:transparent;color:var(--mut);padding:9px 10px;font-weight:500;border-radius:8px}
+.ch.on{background:var(--bub);color:var(--ink)}
+.mini{display:flex;gap:6px;padding:8px;flex-wrap:wrap}.mini button{flex:1 1 40%;padding:8px;font-size:14px}
+.me{padding:10px 12px;border-top:1px solid var(--line);display:flex;align-items:center;gap:10px}
+.me span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.me button{padding:7px 10px;font-size:13px}
+.chat{display:flex;flex-direction:column;min-width:0;height:100%}
+.hd{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line);background:var(--pan)}
+.burger{display:none;padding:8px 11px;background:var(--bub);color:var(--ink)}
+.ms{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:12px}
+.m{display:flex;gap:10px}
+.av{width:36px;height:36px;border-radius:12px;flex:none;display:grid;place-items:center;color:#fff;font-weight:700}
+.m .n{font-weight:700}.m .t{color:var(--mut);font-size:12px;margin-left:6px}
+.m p{margin:2px 0 0;overflow-wrap:anywhere}
+.cp{display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);background:var(--pan)}
+.empty{margin:auto;text-align:center;color:var(--mut);max-width:300px;padding:20px}
+.empty h2{color:var(--ink);margin:0 0 6px;font-size:20px}
+.voz{display:flex;gap:10px;margin-top:14px;justify-content:center;flex-wrap:wrap}
+.voz button:disabled{opacity:.45;cursor:not-allowed}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.5);display:grid;place-items:center;z-index:30;padding:20px}
+.box{background:var(--pan);border:1px solid var(--line);border-radius:14px;padding:18px;width:100%;max-width:340px}
+.box h2{margin:0 0 6px;font-size:19px}
+.code{font:600 15px ui-monospace,monospace;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;overflow-wrap:anywhere;margin-top:10px}
+.row{display:flex;gap:8px;margin-top:14px}.row button{flex:1}
+.bd{display:none}
+@media (max-width:719px){
+.shell{grid-template-columns:1fr}
+aside{display:flex;position:fixed;top:0;bottom:0;left:0;width:min(86vw,320px);z-index:20;transform:translateX(-100%);transition:transform .2s;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+aside .rail{width:68px;flex:none}aside .chs{flex:1}
+.open aside{transform:none}
+.open .bd{display:block;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10}
+.burger{display:block}
+.hd{padding-top:calc(12px + env(safe-area-inset-top,0px))}
+}
+@media (prefers-reduced-motion:reduce){aside{transition:none}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script type="module">
+import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import{getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,updateProfile}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import{getFirestore,collection,doc,setDoc,addDoc,query,where,orderBy,limit,onSnapshot,updateDoc,arrayUnion,serverTimestamp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const firebaseConfig={
+  apiKey:"AIzaSyCGmoWv6L0ciS4gyeLp4xkrWUkbvD5AV3g",
+  authDomain:"coffee-spark-ai-barista-e73f5.firebaseapp.com",
+  projectId:"coffee-spark-ai-barista-e73f5",
+  storageBucket:"coffee-spark-ai-barista-e73f5.firebasestorage.app",
+  messagingSenderId:"1061333408934",
+  appId:"1:1061333408934:web:e5cb9ff5d4fe18c34e2867"
+};
+const fb=initializeApp(firebaseConfig),auth=getAuth(fb),db=getFirestore(fb);
+
+const $=id=>document.getElementById(id),app=$("app");
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const hue=s=>{let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))%360;return h};
+const ERR={"auth/invalid-credential":"E-mail ou senha incorretos.","auth/email-already-in-use":"Esse e-mail já tem conta. Use Entrar.","auth/weak-password":"A senha precisa ter pelo menos 6 caracteres.","auth/invalid-email":"E-mail inválido.","auth/too-many-requests":"Muitas tentativas. Espere um pouco.","nome":"Informe um nome com pelo menos 2 letras."};
+let U=null,servers=[],sid=null,cid=null,chans=[],msgs=[],uS=null,uC=null,uM=null,menu=false,mode="in",err="";
+
+function login(){
+app.innerHTML=`<div class="lg"><h1 class="logo">MTCHAT</h1><p class="sub">Converse com seus amigos em servidores só seus.</p>
+<div class="tabs"><button data-m="in" class="${mode==="in"?"on":""}">Entrar</button><button data-m="new" class="${mode==="new"?"on":""}">Criar conta</button></div>
+${mode==="new"?`<label for="n">Nome de exibição</label><input id="n" maxlength="20" autocomplete="nickname">`:""}
+<label for="e">E-mail</label><input id="e" type="email" autocomplete="email">
+<label for="p">Senha</label><input id="p" type="password" autocomplete="${mode==="in"?"current-password":"new-password"}">
+<p class="err" role="alert">${esc(err)}</p><button id="go">${mode==="in"?"Entrar":"Criar conta"}</button></div>`;
+app.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{mode=b.dataset.m;err="";login()});
+const go=async()=>{
+const e=$("e").value.trim(),p=$("p").value;
+try{
+if(mode==="new"){const n=$("n").value.trim();if(n.length<2)throw{code:"nome"};
+const c=await createUserWithEmailAndPassword(auth,e,p);
+await updateProfile(c.user,{displayName:n});
+await setDoc(doc(db,"users",c.user.uid),{name:n});
+U=auth.currentUser;main();}
+else await signInWithEmailAndPassword(auth,e,p);
+}catch(x){err=ERR[x.code]||"Não foi possível entrar. Tente de novo.";login()}
+};
+$("go").onclick=go;
+app.querySelectorAll("input").forEach(i=>i.onkeydown=e=>{if(e.key==="Enter")go()});
+}
+
+function dialog(html,wire){const o=document.createElement("div");o.className="ov";o.innerHTML=`<div class="box" role="dialog">${html}</div>`;document.body.appendChild(o);o.onclick=e=>{if(e.target===o)o.remove()};wire(o);return o}
+function ask(title,label,okText,cb){
+dialog(`<h2>${esc(title)}</h2><label for="q">${esc(label)}</label><input id="q" maxlength="60" autocomplete="off"><p class="err" id="qe"></p><div class="row" style="margin-top:0"><button class="ghost" id="no">Cancelar</button><button id="ok">${esc(okText)}</button></div>`,o=>{
+const q=o.querySelector("#q");q.focus();
+const done=async()=>{const v=q.value.trim();if(!v)return q.focus();try{await cb(v);o.remove()}catch(x){o.querySelector("#qe").textContent="Não deu certo. Confira e tente de novo."}};
+o.querySelector("#ok").onclick=done;o.querySelector("#no").onclick=()=>o.remove();
+q.onkeydown=e=>{if(e.key==="Enter")done();if(e.key==="Escape")o.remove()};
+});
+}
+function invite(S){
+dialog(`<h2>Convidar para ${esc(S.name)}</h2><p class="sub" style="margin:4px 0 0">Mande este código. Seu amigo usa Entrar com código.</p><div class="code">${esc(S.id)}</div><div class="row"><button class="ghost" id="no">Fechar</button><button id="cp">Copiar</button></div>`,o=>{
+o.querySelector("#no").onclick=()=>o.remove();
+o.querySelector("#cp").onclick=async e=>{try{await navigator.clipboard.writeText(S.id);e.target.textContent="Copiado!"}catch(x){e.target.textContent="Copie manualmente"}};
+});
+}
+
+const when=m=>{const d=m.ts&&m.ts.toDate?m.ts.toDate():new Date();return d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})};
+const msgHtml=m=>`<div class="m"><div class="av" style="background:hsl(${hue(m.name||"?")} 55% 45%)">${esc((m.name||"?")[0].toUpperCase())}</div><div><span class="n">${esc(m.name||"Anônimo")}</span><span class="t">${when(m)}</span><p>${esc(m.text)}</p></div></div>`;
+function paint(){
+const b=$("ms");if(!b)return;
+const near=b.scrollHeight-b.scrollTop-b.clientHeight<120;
+const C=chans.find(c=>c.id===cid);
+b.innerHTML=msgs.length?msgs.map(msgHtml).join(""):`<div class="empty"><h2>Início de #${esc(C?C.name:"")}</h2><p>Mande a primeira mensagem.</p></div>`;
+if(near||msgs.length<2)b.scrollTop=b.scrollHeight;
+}
+
+function pickS(id){
+sid=id;cid=null;chans=[];msgs=[];uC&&uC();uM&&uM();uM=null;
+uC=onSnapshot(collection(db,"servers",id,"channels"),s=>{
+chans=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.ord||0)-(b.ord||0));
+if(!cid||!chans.find(c=>c.id===cid)){const f=chans.find(c=>c.type==="texto");if(f)pickC(f.id,false)}
+main();
+});
+}
+function pickC(id,render=true){
+cid=id;msgs=[];uM&&uM();uM=null;
+const C=chans.find(c=>c.id===id);
+if(C&&C.type==="texto")uM=onSnapshot(query(collection(db,"servers",sid,"channels",id,"messages"),orderBy("ts"),limit(100)),s=>{msgs=s.docs.map(d=>d.data());paint()});
+if(render)main();
+}
+
+function main(){
+if(!U)return login();
+const S=servers.find(s=>s.id===sid)||null,C=S?chans.find(c=>c.id===cid)||null:null;
+const nome=U.displayName||"Você",dono=S&&S.owner===U.uid;
+let body;
+if(!S)body=`<div class="empty"><h2>Bem-vindo, ${esc(nome)}</h2><p>Crie um servidor ou entre no de um amigo com o código dele.</p><div class="voz"><button id="newsv">Criar servidor</button><button class="ghost" id="join2">Entrar com código</button></div></div>`;
+else if(!C)body=`<div class="empty"><h2>${esc(S.name)}</h2><p>Escolha um canal ao lado.</p></div>`;
+else if(C.type==="voz")body=`<div class="empty"><h2>Sala de voz: ${esc(C.name)}</h2><p>Voz e compartilhamento de tela chegam na próxima etapa, com o LiveKit.</p><div class="voz"><button disabled>Entrar na voz</button><button disabled>Compartilhar tela</button></div></div>`;
+else body=`<div class="ms" id="ms"></div><div class="cp"><input id="mi" placeholder="Mensagem em #${esc(C.name)}" maxlength="500" autocomplete="off"><button id="snd">Enviar</button></div>`;
+app.innerHTML=`<div class="shell ${menu?"open":""}"><div class="bd" id="bd"></div>
+<aside><div class="rail">${servers.map(s=>`<button class="sv ${s.id===sid?"on":""}" data-s="${s.id}" aria-label="${esc(s.name)}">${esc(s.name[0].toUpperCase())}</button>`).join("")}<button class="sv add" id="addsv" aria-label="Criar servidor">+</button></div>
+<div class="chs"><h2>${S?esc(S.name):"MTCHAT"}</h2><div class="chl">${S?chans.map(c=>`<button class="ch ${c.id===cid?"on":""}" data-c="${c.id}">${c.type==="voz"?"🔊":"#"} ${esc(c.name)}</button>`).join(""):`<p class="sub" style="padding:8px">Nenhum servidor selecionado.</p>`}</div>
+<div class="mini">${dono?`<button class="ghost" id="addt">+ Texto</button><button class="ghost" id="addv">+ Voz</button>`:""}${S?`<button class="ghost" id="inv">Convite</button>`:""}<button class="ghost" id="join">Entrar com código</button></div>
+<div class="me"><span>${esc(nome)}</span><button class="ghost" id="out">Sair</button></div></div></aside>
+<section class="chat"><div class="hd"><button class="burger" id="bg" aria-label="Abrir menu">☰</button><b>${C?(C.type==="voz"?"🔊 ":"# ")+esc(C.name):S?esc(S.name):"MTCHAT"}</b></div>${body}</section></div>`;
+$("bg").onclick=()=>{menu=true;main()};$("bd").onclick=()=>{menu=false;main()};
+app.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{menu=false;pickS(b.dataset.s);main()});
+app.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{menu=false;pickC(b.dataset.c)});
+const mk=()=>ask("Novo servidor","Nome do servidor","Criar",async v=>{
+const r=doc(collection(db,"servers"));
+await setDoc(r,{name:v,owner:U.uid,members:[U.uid],created:serverTimestamp()});
+await setDoc(doc(collection(db,"servers",r.id,"channels")),{name:"geral",type:"texto",ord:1});
+await setDoc(doc(collection(db,"servers",r.id,"channels")),{name:"Sala 1",type:"voz",ord:2});
+menu=false;pickS(r.id)});
+const jn=()=>ask("Entrar em um servidor","Código do convite","Entrar",async v=>{
+await updateDoc(doc(db,"servers",v),{members:arrayUnion(U.uid)});menu=false;pickS(v)});
+$("addsv").onclick=mk;$("join").onclick=jn;
+if($("newsv"))$("newsv").onclick=mk;if($("join2"))$("join2").onclick=jn;
+if($("inv"))$("inv").onclick=()=>invite(S);
+const addc=t=>ask(t==="voz"?"Novo canal de voz":"Novo canal de texto","Nome do canal","Criar",async v=>{
+const r=doc(collection(db,"servers",sid,"channels"));
+await setDoc(r,{name:v,type:t,ord:Date.now()});cid=r.id;menu=false});
+if($("addt")){$("addt").onclick=()=>addc("texto");$("addv").onclick=()=>addc("voz")}
+$("out").onclick=()=>signOut(auth);
+if($("mi")){
+const send=async()=>{const t=$("mi").value.trim();if(!t)return;$("mi").value="";
+try{await addDoc(collection(db,"servers",sid,"channels",cid,"messages"),{uid:U.uid,name:nome,text:t,ts:serverTimestamp()})}catch(x){$("mi").value=t}
+$("mi").focus()};
+$("snd").onclick=send;$("mi").onkeydown=e=>{if(e.key==="Enter")send()};
+paint();
+}
+}
+
+onAuthStateChanged(auth,u=>{
+U=u;uS&&uS();uC&&uC();uM&&uM();uS=uC=uM=null;servers=[];sid=null;cid=null;chans=[];msgs=[];menu=false;
+if(!u)return login();
+uS=onSnapshot(query(collection(db,"servers"),where("members","array-contains",u.uid)),s=>{
+servers=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.name.localeCompare(b.name));
+if(sid&&!servers.find(x=>x.id===sid)){sid=null;cid=null;uC&&uC();uM&&uM()}
+main();
+});
+main();
+});
+</script>
+</body>
+</html>
