@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MTCHAT - Sala</title>
+<style>
+:root{--bg:#f6f3f8;--pan:#fff;--ink:#1b1626;--mut:#6f6580;--line:#ddd5e6;--acc:#d6336c;--accink:#fff;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#15121c;--pan:#1e1a29;--ink:#f1edf6;--mut:#a095b3;--line:#2e2840;--acc:#ff5c8a;--accink:#15121c;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif;padding:16px;max-width:900px;margin-inline:auto}
+h1{font-size:34px;margin:0}
+.sub,.rp{color:var(--mut)}
+.card{background:var(--pan);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:12px}
+input{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:11px;margin:6px 0}
+button{font:inherit;font-weight:600;border:0;border-radius:10px;padding:11px 14px;background:var(--acc);color:var(--accink);cursor:pointer}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.bar{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+figure{margin:12px 0 0}
+video{width:100%;max-height:75vh;background:#000;border-radius:12px}
+figcaption{color:var(--mut);font-size:14px;margin-top:4px}
+a{color:var(--acc)}
+</style>
+</head>
+<body>
+<h1>MTCHAT</h1><p class="sub">Sala de voz e tela</p>
+<div id="need" class="card" hidden>Entre no MTCHAT primeiro. <a href="./">Abrir o MTCHAT</a></div>
+<div id="join" class="card" hidden>
+<label for="rm">Nome da sala</label><input id="rm" value="sala1" maxlength="30">
+<p class="rp">Quem digitar o mesmo nome entra na mesma sala. Use um nome difícil de adivinhar.</p>
+<button id="enter">Entrar na sala</button></div>
+<div id="live" hidden>
+<div class="bar"><b id="rn"></b><div class="row"><button class="ghost" id="mic">Microfone: ligado</button><button class="ghost" id="scr">Compartilhar tela</button><button class="ghost" id="out">Sair</button></div></div>
+<p id="who" class="rp"></p><p id="msg" class="rp" role="status"></p><div id="tiles"></div></div>
+<script type="module">
+import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import{getAuth,onAuthStateChanged}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import{getFirestore,collection,doc,setDoc,addDoc,deleteDoc,query,where,onSnapshot}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const fb=initializeApp({apiKey:"AIzaSyCGmoWv6L0ciS4gyeLp4xkrWUkbvD5AV3g",authDomain:"coffee-spark-ai-barista-e73f5.firebaseapp.com",projectId:"coffee-spark-ai-barista-e73f5",storageBucket:"coffee-spark-ai-barista-e73f5.firebasestorage.app",messagingSenderId:"1061333408934",appId:"1:1061333408934:web:e5cb9ff5d4fe18c34e2867"});
+const auth=getAuth(fb),db=getFirestore(fb),$=i=>document.getElementById(i);
+let me=null,name="",room="",joined=false,local=null,screen=null,prev=null,hb=null,meRef=null,chain=Promise.resolve();
+const peers={},names={},tiles={},unsubs=[];
+const say=t=>$("msg").textContent=t;
+const send=(to,o)=>addDoc(collection(db,"rooms",room,"signals"),{from:me,to,t:Date.now(),data:JSON.stringify(o)});
+
+onAuthStateChanged(auth,u=>{me=u?u.uid:null;name=u?(u.displayName||"Alguém"):"";$("need").hidden=!!u;$("join").hidden=!u||joined});
+
+function show(id,stream,track){
+const k=id+"|"+stream.id+"|"+track.kind;if(tiles[k])return;
+const v=track.kind==="video",el=document.createElement(v?"video":"audio");
+el.autoplay=true;el.playsInline=true;el.srcObject=stream;
+if(v){el.controls=true;const f=document.createElement("figure"),c=document.createElement("figcaption");c.textContent="Tela de "+(names[id]||"alguém");f.append(el,c);el._w=f;$("tiles").append(f)}else document.body.append(el);
+const rm=()=>{(el._w||el).remove();delete tiles[k]};
+stream.onremovetrack=rm;track.onended=rm;tiles[k]=el;
+}
+function makePeer(id){
+const pc=new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"}]});
+const st={pc,polite:me>id,making:false,ignore:false,sr:null};
+pc.onicecandidate=e=>{if(e.candidate)send(id,{c:e.candidate.toJSON()})};
+pc.onnegotiationneeded=async()=>{try{st.making=true;await pc.setLocalDescription();await send(id,{d:pc.localDescription.toJSON()})}catch(e){console.error(e)}finally{st.making=false}};
+pc.ontrack=e=>show(id,e.streams[0],e.track);
+if(local)local.getTracks().forEach(t=>pc.addTrack(t,local));else pc.addTransceiver("audio",{direction:"recvonly"});
+if(screen)st.sr=pc.addTrack(screen.getVideoTracks()[0],screen);
+return st;
+}
+async function onSignal(from,d){
+const st=peers[from]||(peers[from]=makePeer(from)),pc=st.pc;
+if(d.d){
+const clash=d.d.type==="offer"&&(st.making||pc.signalingState!=="stable");
+st.ignore=!st.polite&&clash;if(st.ignore)return;
+await pc.setRemoteDescription(d.d);
+if(d.d.type==="offer"){await pc.setLocalDescription();await send(from,{d:pc.localDescription.toJSON()})}
+}else if(d.c){try{await pc.addIceCandidate(d.c)}catch(e){if(!st.ignore)console.error(e)}}
+}
+function drop(id){
+if(peers[id]){try{peers[id].pc.close()}catch(e){}delete peers[id]}
+Object.keys(tiles).forEach(k=>{if(k.startsWith(id+"|")){const el=tiles[k];(el._w||el).remove();delete tiles[k]}});
+}
+function sync(s){
+const alive=new Set();
+s.docs.forEach(d=>{const p=d.data();if(d.id===me||Date.now()-p.t>60000)return;alive.add(d.id);names[d.id]=p.name;if(!peers[d.id])peers[d.id]=makePeer(d.id)});
+Object.keys(peers).forEach(id=>{if(!alive.has(id))drop(id)});
+$("who").textContent=alive.size?"Na sala: "+[...alive].map(i=>names[i]).join(", "):"Só você por aqui. Espere alguém entrar.";
+}
+
+$("enter").onclick=async()=>{
+room=$("rm").value.trim().toLowerCase().replace(/[^a-z0-9_-]/g,"")||"sala1";
+try{local=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})}catch(e){local=null;say("Sem microfone: você só vai ouvir e assistir.")}
+joined=true;$("join").hidden=true;$("live").hidden=false;$("rn").textContent="Sala: "+room;
+$("mic").hidden=!local;$("scr").hidden=!(navigator.mediaDevices&&navigator.mediaDevices.getDisplayMedia);
+meRef=doc(db,"rooms",room,"peers",me);
+await setDoc(meRef,{name,t:Date.now()});
+hb=setInterval(()=>setDoc(meRef,{name,t:Date.now()}),20000);
+unsubs.push(onSnapshot(collection(db,"rooms",room,"peers"),sync));
+unsubs.push(onSnapshot(query(collection(db,"rooms",room,"signals"),where("to","==",me)),s=>{
+const L=s.docChanges().filter(c=>c.type==="added").map(c=>c.doc).sort((a,b)=>a.data().t-b.data().t);
+L.forEach(dc=>{const d=dc.data();deleteDoc(dc.ref).catch(()=>{});if(Date.now()-d.t>30000)return;chain=chain.then(()=>onSignal(d.from,JSON.parse(d.data))).catch(e=>console.error(e))});
+}));
+};
+$("mic").onclick=()=>{const t=local.getAudioTracks()[0];t.enabled=!t.enabled;$("mic").textContent="Microfone: "+(t.enabled?"ligado":"mudo")};
+function stopShare(){
+if(!screen)return;
+screen.getTracks().forEach(t=>t.stop());
+Object.values(peers).forEach(p=>{if(p.sr){try{p.pc.removeTrack(p.sr)}catch(e){}p.sr=null}});
+screen=null;if(prev){prev.remove();prev=null}$("scr").textContent="Compartilhar tela";
+}
+$("scr").onclick=async()=>{
+if(screen)return stopShare();
+try{screen=await navigator.mediaDevices.getDisplayMedia({video:true,audio:false})}catch(e){return say("Compartilhamento cancelado.")}
+const t=screen.getVideoTracks()[0];
+Object.values(peers).forEach(p=>{p.sr=p.pc.addTrack(t,screen)});
+t.onended=stopShare;
+const v=document.createElement("video");v.autoplay=true;v.muted=true;v.playsInline=true;v.srcObject=screen;
+const f=document.createElement("figure"),c=document.createElement("figcaption");c.textContent="Sua tela (só você vê esta prévia)";f.append(v,c);$("tiles").append(f);prev=f;
+$("scr").textContent="Parar de compartilhar";say("");
+};
+async function leave(){
+if(!joined)return;
+stopShare();if(local){local.getTracks().forEach(t=>t.stop());local=null}
+Object.keys(peers).forEach(drop);unsubs.splice(0).forEach(f=>f());clearInterval(hb);
+try{await deleteDoc(meRef)}catch(e){}
+joined=false;$("live").hidden=true;$("join").hidden=false;$("tiles").innerHTML="";say("");
+}
+$("out").onclick=leave;
+addEventListener("pagehide",()=>{if(joined)deleteDoc(meRef)});
+</script>
+</body>
+</html>
