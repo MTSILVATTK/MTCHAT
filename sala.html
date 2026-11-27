@@ -12,55 +12,79 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans
 h1{font-size:34px;margin:0}
 .sub,.rp{color:var(--mut)}
 .card{background:var(--pan);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:12px}
-input{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:11px;margin:6px 0}
+input,select{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:11px;margin:6px 0}
+label{display:block;font-size:14px;color:var(--mut)}
 button{font:inherit;font-weight:600;border:0;border-radius:10px;padding:11px 14px;background:var(--acc);color:var(--accink);cursor:pointer}
 button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
 .bar{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:12px}
 .row{display:flex;gap:8px;flex-wrap:wrap}
+.set{margin-top:8px}.set>div{flex:1 1 160px}
 figure{margin:12px 0 0}
 video{width:100%;max-height:75vh;background:#000;border-radius:12px}
 figcaption{color:var(--mut);font-size:14px;margin-top:4px}
 a{color:var(--acc)}
+[hidden]{display:none!important}
 </style>
 </head>
 <body>
 <h1>MTCHAT</h1><p class="sub">Sala de voz e tela</p>
 <div id="need" class="card" hidden>Entre no MTCHAT primeiro. <a href="./">Abrir o MTCHAT</a></div>
 <div id="join" class="card" hidden>
-<label for="rm">Nome da sala</label><input id="rm" value="sala1" maxlength="30">
+<label for="rm">Nome da sala</label><input id="rm" value="sala1" maxlength="64">
 <p class="rp">Quem digitar o mesmo nome entra na mesma sala. Use um nome difícil de adivinhar.</p>
 <button id="enter">Entrar na sala</button></div>
 <div id="live" hidden>
-<div class="bar"><b id="rn"></b><div class="row"><button class="ghost" id="mic">Microfone: ligado</button><button class="ghost" id="scr">Compartilhar tela</button><button class="ghost" id="out">Sair</button></div></div>
-<p id="who" class="rp"></p><p id="msg" class="rp" role="status"></p><div id="tiles"></div></div>
+<div class="bar"><b id="rn"></b><div class="row">
+<button class="ghost" id="mic">Microfone: ligado</button>
+<button class="ghost" id="cam">Abrir câmera</button>
+<button class="ghost" id="flip" hidden>Virar câmera</button>
+<button class="ghost" id="scr">Compartilhar tela</button>
+<button class="ghost" id="out">Sair</button></div></div>
+<div class="row set" id="set">
+<div><label for="res">Resolução da tela</label><select id="res"><option value="480">480p (leve)</option><option value="720" selected>720p</option><option value="1080">1080p (pesado)</option></select></div>
+<div><label for="fps">Quadros por segundo</label><select id="fps"><option value="10">10</option><option value="15" selected>15</option><option value="24">24</option><option value="30">30</option></select></div></div>
+<p id="who" class="rp"></p><p id="note" class="rp"></p><p id="msg" class="rp" role="status"></p><div id="tiles"></div></div>
 <script type="module">
 import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import{getAuth,onAuthStateChanged}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import{getFirestore,collection,doc,setDoc,addDoc,deleteDoc,query,where,onSnapshot}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 const fb=initializeApp({apiKey:"AIzaSyCGmoWv6L0ciS4gyeLp4xkrWUkbvD5AV3g",authDomain:"coffee-spark-ai-barista-e73f5.firebaseapp.com",projectId:"coffee-spark-ai-barista-e73f5",storageBucket:"coffee-spark-ai-barista-e73f5.firebasestorage.app",messagingSenderId:"1061333408934",appId:"1:1061333408934:web:e5cb9ff5d4fe18c34e2867"});
 const auth=getAuth(fb),db=getFirestore(fb),$=i=>document.getElementById(i);
-let me=null,name="",room="",joined=false,local=null,screen=null,prev=null,hb=null,meRef=null,chain=Promise.resolve();
-const peers={},names={},tiles={},unsubs=[];
+let me=null,name="",room="",joined=false,local=null,cam=null,screen=null,cprev=null,hb=null,meRef=null,facing="user",chain=Promise.resolve();
+const peers={},names={},info={},tiles={},unsubs=[];
+const md=navigator.mediaDevices,canShare=!!(md&&md.getDisplayMedia),canCam=!!(md&&md.getUserMedia);
+const RES={480:[854,480,800000],720:[1280,720,1500000],1080:[1920,1080,3000000]};
+const cfg=()=>{const r=RES[$("res").value];return{w:r[0],h:r[1],br:r[2],f:+$("fps").value}};
 const say=t=>$("msg").textContent=t;
 const send=(to,o)=>addDoc(collection(db,"rooms",room,"signals"),{from:me,to,t:Date.now(),data:JSON.stringify(o)});
-
+const beat=()=>{if(meRef)setDoc(meRef,{name,t:Date.now(),cam:cam?cam.id:"",scr:screen?screen.id:""}).catch(()=>{})};
+async function enc(s,br,f){if(!s)return;try{const p=s.getParameters();if(!p.encodings||!p.encodings.length)p.encodings=[{}];p.encodings[0].maxBitrate=br;p.encodings[0].maxFramerate=f;await s.setParameters(p)}catch(e){}}
+function tune(){const c=cfg();Object.values(peers).forEach(p=>{enc(p.sr,c.br,c.f);enc(p.cr,1000000,24)})}
+function ui(){
+$("cam").textContent=cam?"Fechar câmera":"Abrir câmera";$("flip").hidden=!cam;
+$("scr").textContent=screen?"Parar de compartilhar":"Compartilhar tela";
+$("note").textContent=screen?"Você está transmitindo a tela.":"";
+}
 onAuthStateChanged(auth,u=>{me=u?u.uid:null;name=u?(u.displayName||"Alguém"):"";$("need").hidden=!!u;$("join").hidden=!u||joined});
 
+const cap=(id,sid)=>{const i=info[id]||{};return(i.scr===sid?"Tela de ":i.cam===sid?"Câmera de ":"Vídeo de ")+(names[id]||"alguém")};
 function show(id,stream,track){
 const k=id+"|"+stream.id+"|"+track.kind;if(tiles[k])return;
 const v=track.kind==="video",el=document.createElement(v?"video":"audio");
 el.autoplay=true;el.playsInline=true;el.srcObject=stream;
-if(v){el.controls=true;const f=document.createElement("figure"),c=document.createElement("figcaption");c.textContent="Tela de "+(names[id]||"alguém");f.append(el,c);el._w=f;$("tiles").append(f)}else document.body.append(el);
+if(v){el.controls=true;const f=document.createElement("figure"),c=document.createElement("figcaption");c.dataset.i=id;c.dataset.s=stream.id;c.textContent=cap(id,stream.id);f.append(el,c);el._w=f;$("tiles").append(f)}else document.body.append(el);
 const rm=()=>{(el._w||el).remove();delete tiles[k]};
 stream.onremovetrack=rm;track.onended=rm;tiles[k]=el;
 }
 function makePeer(id){
 const pc=new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"}]});
-const st={pc,polite:me>id,making:false,ignore:false,sr:null};
+const st={pc,polite:me>id,making:false,ignore:false,sr:null,cr:null};
 pc.onicecandidate=e=>{if(e.candidate)send(id,{c:e.candidate.toJSON()})};
 pc.onnegotiationneeded=async()=>{try{st.making=true;await pc.setLocalDescription();await send(id,{d:pc.localDescription.toJSON()})}catch(e){console.error(e)}finally{st.making=false}};
 pc.ontrack=e=>show(id,e.streams[0],e.track);
+pc.onconnectionstatechange=()=>{if(pc.connectionState==="connected")tune()};
 if(local)local.getTracks().forEach(t=>pc.addTrack(t,local));else pc.addTransceiver("audio",{direction:"recvonly"});
+if(cam)st.cr=pc.addTrack(cam.getVideoTracks()[0],cam);
 if(screen)st.sr=pc.addTrack(screen.getVideoTracks()[0],screen);
 return st;
 }
@@ -79,19 +103,20 @@ Object.keys(tiles).forEach(k=>{if(k.startsWith(id+"|")){const el=tiles[k];(el._w
 }
 function sync(s){
 const alive=new Set();
-s.docs.forEach(d=>{const p=d.data();if(d.id===me||Date.now()-p.t>60000)return;alive.add(d.id);names[d.id]=p.name;if(!peers[d.id])peers[d.id]=makePeer(d.id)});
+s.docs.forEach(d=>{const p=d.data();if(d.id===me||Date.now()-p.t>60000)return;alive.add(d.id);names[d.id]=p.name;info[d.id]={cam:p.cam,scr:p.scr};if(!peers[d.id])peers[d.id]=makePeer(d.id)});
 Object.keys(peers).forEach(id=>{if(!alive.has(id))drop(id)});
+document.querySelectorAll("figcaption[data-i]").forEach(c=>{c.textContent=cap(c.dataset.i,c.dataset.s)});
 $("who").textContent=alive.size?"Na sala: "+[...alive].map(i=>names[i]).join(", "):"Só você por aqui. Espere alguém entrar.";
 }
 
 $("enter").onclick=async()=>{
 room=$("rm").value.trim().toLowerCase().replace(/[^a-z0-9_-]/g,"")||"sala1";
-try{local=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})}catch(e){local=null;say("Sem microfone: você só vai ouvir e assistir.")}
+try{local=await md.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})}catch(e){local=null;say("Sem microfone: você só vai ouvir e assistir.")}
 joined=true;$("join").hidden=true;$("live").hidden=false;$("rn").textContent="Sala: "+room;
-$("mic").hidden=!local;$("scr").hidden=!(navigator.mediaDevices&&navigator.mediaDevices.getDisplayMedia);
+$("mic").hidden=!local;$("cam").hidden=!canCam;$("scr").hidden=!canShare;$("set").hidden=!canShare;ui();
 meRef=doc(db,"rooms",room,"peers",me);
-await setDoc(meRef,{name,t:Date.now()});
-hb=setInterval(()=>setDoc(meRef,{name,t:Date.now()}),20000);
+await setDoc(meRef,{name,t:Date.now(),cam:"",scr:""});
+hb=setInterval(beat,20000);
 unsubs.push(onSnapshot(collection(db,"rooms",room,"peers"),sync));
 unsubs.push(onSnapshot(query(collection(db,"rooms",room,"signals"),where("to","==",me)),s=>{
 const L=s.docChanges().filter(c=>c.type==="added").map(c=>c.doc).sort((a,b)=>a.data().t-b.data().t);
@@ -99,31 +124,64 @@ L.forEach(dc=>{const d=dc.data();deleteDoc(dc.ref).catch(()=>{});if(Date.now()-d
 }));
 };
 $("mic").onclick=()=>{const t=local.getAudioTracks()[0];t.enabled=!t.enabled;$("mic").textContent="Microfone: "+(t.enabled?"ligado":"mudo")};
-function stopShare(){
+
+async function camOn(){
+try{cam=await md.getUserMedia({video:{facingMode:facing,width:{ideal:1280},height:{ideal:720},frameRate:{ideal:24,max:30}},audio:false})}catch(e){cam=null;return say("Não consegui abrir a câmera. Confira a permissão do navegador.")}
+const t=cam.getVideoTracks()[0];
+Object.values(peers).forEach(p=>{p.cr=p.pc.addTrack(t,cam)});
+const v=document.createElement("video");v.autoplay=true;v.muted=true;v.playsInline=true;v.srcObject=cam;v.style.maxWidth="260px";
+const f=document.createElement("figure"),c=document.createElement("figcaption");c.textContent="Sua câmera (prévia)";f.append(v,c);$("tiles").prepend(f);cprev=f;
+say("");beat();setTimeout(tune,800);ui();
+}
+function camOff(){
+if(!cam)return;
+cam.getTracks().forEach(t=>t.stop());
+Object.values(peers).forEach(p=>{if(p.cr){try{p.pc.removeTrack(p.cr)}catch(e){}p.cr=null}});
+cam=null;if(cprev){cprev.remove();cprev=null}beat();ui();
+}
+async function flip(){
+if(!cam)return;
+const old=facing;facing=facing==="user"?"environment":"user";
+try{
+const n=await md.getUserMedia({video:{facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:24,max:30}},audio:false});
+const t=n.getVideoTracks()[0],o=cam.getVideoTracks()[0];
+await Promise.all(Object.values(peers).map(p=>p.cr?p.cr.replaceTrack(t):null));
+cam.removeTrack(o);o.stop();cam.addTrack(t);
+}catch(e){facing=old;say("Não deu pra virar a câmera.")}
+}
+$("cam").onclick=()=>cam?camOff():camOn();
+$("flip").onclick=flip;
+
+async function scrOn(){
+const c=cfg();
+try{screen=await md.getDisplayMedia({video:{width:{ideal:c.w,max:c.w},height:{ideal:c.h,max:c.h},frameRate:{ideal:c.f,max:c.f}},audio:false})}catch(e){screen=null;return say("Compartilhamento cancelado.")}
+const t=screen.getVideoTracks()[0];
+try{t.contentHint="motion"}catch(e){}
+Object.values(peers).forEach(p=>{p.sr=p.pc.addTrack(t,screen)});
+t.onended=scrOff;say("");beat();setTimeout(tune,800);ui();
+}
+function scrOff(){
 if(!screen)return;
 screen.getTracks().forEach(t=>t.stop());
 Object.values(peers).forEach(p=>{if(p.sr){try{p.pc.removeTrack(p.sr)}catch(e){}p.sr=null}});
-screen=null;if(prev){prev.remove();prev=null}$("scr").textContent="Compartilhar tela";
+screen=null;beat();ui();
 }
-$("scr").onclick=async()=>{
-if(screen)return stopShare();
-try{screen=await navigator.mediaDevices.getDisplayMedia({video:true,audio:false})}catch(e){return say("Compartilhamento cancelado.")}
-const t=screen.getVideoTracks()[0];
-Object.values(peers).forEach(p=>{p.sr=p.pc.addTrack(t,screen)});
-t.onended=stopShare;
-const v=document.createElement("video");v.autoplay=true;v.muted=true;v.playsInline=true;v.srcObject=screen;
-const f=document.createElement("figure"),c=document.createElement("figcaption");c.textContent="Sua tela (só você vê esta prévia)";f.append(v,c);$("tiles").append(f);prev=f;
-$("scr").textContent="Parar de compartilhar";say("");
-};
+$("scr").onclick=()=>screen?scrOff():scrOn();
+function change(){
+if(screen){const c=cfg();screen.getVideoTracks()[0].applyConstraints({width:{max:c.w},height:{max:c.h},frameRate:{max:c.f}}).catch(()=>{})}
+tune();
+}
+$("res").onchange=change;$("fps").onchange=change;
+
 async function leave(){
 if(!joined)return;
-stopShare();if(local){local.getTracks().forEach(t=>t.stop());local=null}
+scrOff();camOff();if(local){local.getTracks().forEach(t=>t.stop());local=null}
 Object.keys(peers).forEach(drop);unsubs.splice(0).forEach(f=>f());clearInterval(hb);
 try{await deleteDoc(meRef)}catch(e){}
-joined=false;$("live").hidden=true;$("join").hidden=false;$("tiles").innerHTML="";say("");
+meRef=null;joined=false;$("live").hidden=true;$("join").hidden=false;$("tiles").innerHTML="";say("");
 }
 $("out").onclick=leave;
-addEventListener("pagehide",()=>{if(joined)deleteDoc(meRef)});
+addEventListener("pagehide",()=>{if(joined&&meRef)deleteDoc(meRef)});
 </script>
 </body>
 </html>
