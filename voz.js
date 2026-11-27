@@ -4,7 +4,7 @@ const CSS="body{padding:12px!important}h1,.sub,#join label,#join input,#join .rp
 function frame(room){
 if(!f){
 f=document.createElement("iframe");
-f.allow="microphone; display-capture; autoplay";
+f.allow="microphone; camera; display-capture; autoplay";
 f.title="Voz";
 f.style.cssText="position:fixed;border:0;z-index:5;display:none";
 f.addEventListener("load",()=>{try{
@@ -13,7 +13,7 @@ s.textContent=CSS;d.head.appendChild(s);if(r)r.value=cur;
 }catch(e){}});
 document.body.appendChild(f);
 }
-if(cur!==room){cur=room;f.src="sala.html?r="+encodeURIComponent(room)}
+if(cur!==room){cur=room;f.src="sala.html?v=3&r="+encodeURIComponent(room)}
 }
 function update(){
 q=0;
